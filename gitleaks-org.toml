@@ -22,8 +22,9 @@
 # recognisable name next to it.
 #
 # Standalone use: `gitleaks dir . --config gitleaks-org.toml` (it switches the default set on).
-# To layer it under your own config, point your .gitleaks.toml at it INSTEAD of
-# `useDefault = true` (gitleaks 8.30.1 refuses a config that sets both):
+# To layer it under your own config BY HAND, point your .gitleaks.toml at it INSTEAD of
+# `useDefault = true` (gitleaks 8.30.1 refuses a config that sets both). Do not commit
+# that path: the workflow composes the layers itself in CI.
 #   [extend]
 #   path = "<path to this file>"
 
