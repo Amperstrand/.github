@@ -12,6 +12,7 @@ blueprints — lives in [Amperstrand/amperstrand-ops](../amperstrand-ops)
 - `rust-embedded.yml` — shared embedded Rust CI (from amp-embedded-common)
 - `gitleaks.yml` — org-wide secret scanning (pinned binary, full history)
 - `gitleaks-org.toml` — org secret rules layered under every caller's config (see "Org rules")
+- `gitleaks-selftest.yml` — runs `gitleaks.yml` on this repository, the way a caller does (see "Org rules")
 
 ## Org rules
 
@@ -20,7 +21,12 @@ then `gitleaks-org.toml` (this repository), then the caller's own `.gitleaks.tom
 when it has one. The default layer is the caller's to switch on: its config must
 start with `[extend]` / `useDefault = true`. Without it gitleaks runs that config
 alone — its own rules, or none: a config that holds only allowlists reports 0
-findings no matter what the repository contains.
+findings no matter what the repository contains. The run says so: a repository
+config that extends nothing gets a warning, and the scan goes on.
+
+`gitleaks-selftest.yml` gives every change to the workflow or the org rules one
+real run: it calls the workflow on this repository, on a pull request, on a push
+to `main`, and by hand (`workflow_dispatch`).
 
 The org rules close three gaps of the default set: a value on a
 Markdown `**NAME:** value` line, an UPPER_CASE name such as `COCO_SEED_HEX` followed
@@ -33,6 +39,10 @@ by long hex, and a key in an HTML input attribute. A caller's allowlists keep ap
   `useDefault = true`: `[extend]` / `path = "<path to gitleaks-org.toml>"` (gitleaks
   8.30.1 refuses a config that sets both, and this file already switches the default
   set on). Do not commit that `path`: in CI the workflow composes the layers itself.
+- Two things gitleaks does on its own (8.30.1): without `--config` it loads the
+  `.gitleaks.toml` of the directory it scans, and it always loads that directory's
+  `.gitleaksignore`. A scan that should see the raw history runs somewhere else, or
+  names a config explicitly.
 - A finding on a test fixture goes into the caller's `.gitleaksignore` with its
   reason; a finding on a real value means rotate first, then remove.
 - Changing a rule here changes every caller at once (they pin `@main`): measure

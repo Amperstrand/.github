@@ -121,6 +121,13 @@ jobs:
       - name: Compose gitleaks config (default rules, org rules, caller config)
         run: |
           set -euo pipefail
+          # A repository config that extends nothing switches the default rules OFF: gitleaks
+          # runs that file alone (found live in PRTA and nodns-poc, and again on 2026-12-07 in a
+          # caller that was green that way on a history its own rules read as 124 findings).
+          # Said, not refused: which rules run is the caller's decision.
+          if [ -f .gitleaks.toml ] && ! grep -q -E '^[[:space:]]*(useDefault[[:space:]]*=|path[[:space:]]*=)' .gitleaks.toml; then
+            echo "::warning file=.gitleaks.toml,title=gitleaks runs this config alone::it extends nothing, so the default rules are OFF. Add [extend] useDefault = true (or path = ...) unless that is meant."
+          fi
           CONFIG_ARGS=""
           if [ "${{ inputs.ruleset }}" = "org" ]; then
             ORG=".org-gitleaks/gitleaks-org.toml"
