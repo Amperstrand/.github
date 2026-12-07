@@ -32,6 +32,12 @@ The org rules close three gaps of the default set: a value on a
 Markdown `**NAME:** value` line, an UPPER_CASE name such as `COCO_SEED_HEX` followed
 by long hex, and a key in an HTML input attribute. A caller's allowlists keep applying.
 
+A name that says it is public is taken at its word: a finding whose own name is
+`PUBKEY` or `PUBLIC KEY` (with or without the underscore) is let through by the hex rule.
+This engine (RE2) has no lookbehind or lookahead, so the rule cannot say "not PUB"
+inside its pattern: it is an allowlist on the finding's own match, and a `PUBKEY`
+mentioned elsewhere on a line lets nothing through.
+
 - Opt one caller out: `with: ruleset: default`.
 - Run the same scan locally, by hand. Download `gitleaks-org.toml`, then
   `gitleaks dir . --config gitleaks-org.toml` (no repository config). With a

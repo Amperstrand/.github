@@ -38,6 +38,16 @@ regex = '''(?i)(?:(?-i:[A-Z0-9_]*(?:KEY|TOKEN|SECRET|SEED|SALT|PASSW[A-Z]*|CREDE
 entropy = 2.9
 secretGroup = 1
 keywords = ["key", "token", "secret", "seed", "salt", "passw", "credential", "api", "admin", "private", "wallet", "master", "signing", "bearer"]
+# A name that says it is public is taken at its word (measured 2026-12-07: 7 such lines in two
+# callers, all public keys). This engine has no lookbehind, so it is an allowlist on the finding's
+# own match: only a finding whose name, at the start of the match, is PUBKEY or PUBLIC KEY (with or
+# without the underscore) is let through. A PUBKEY mentioned elsewhere on the line lets nothing through.
+  [[rules.allowlists]]
+  description = "PUBKEY and PUBLIC KEY are public by name"
+  regexTarget = "match"
+  regexes = [
+    '''^[A-Z0-9_]*PUB(?:LIC)?_?KEY[A-Z0-9_]*[ \t]*[:=]''',
+  ]
 
 [[rules]]
 id = "html-form-secret-attribute"
