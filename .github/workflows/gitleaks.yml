@@ -100,14 +100,18 @@ jobs:
           fi
 
       # The org rules travel with the workflow: this checks out the same commit of this
-      # repository that the caller's `uses:` resolved to. The checkout is public, so the
-      # default token is enough.
+      # repository that the caller's `uses:` resolved to. job.workflow_repository /
+      # job.workflow_sha are the documented way for a reusable workflow to name its own
+      # source (GitHub docs, "job context"; github/community#113568). Do not use
+      # github.action_repository / github.action_ref here: in a reusable workflow they
+      # name the caller, so the org file would be missing on every caller. The checkout
+      # is public, so the default token is enough.
       - name: Fetch org gitleaks rules
         if: inputs.ruleset == 'org'
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.action_repository }}
-          ref: ${{ github.action_ref }}
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           path: .org-gitleaks
           persist-credentials: false
 
@@ -120,6 +124,10 @@ jobs:
           CONFIG_ARGS=""
           if [ "${{ inputs.ruleset }}" = "org" ]; then
             ORG=".org-gitleaks/gitleaks-org.toml"
+            if [ ! -s "$ORG" ]; then
+              echo "::error::org rules file $ORG is missing — the 'Fetch org gitleaks rules' step did not check out this workflow's own repository. This is NOT a leak finding. Check that step, or pass ruleset: default to opt this caller out."
+              exit 1
+            fi
             # the org file is standalone (it switches the default set on); strip that when layering
             grep -v -E '^\[extend\][[:space:]]*$|^useDefault[[:space:]]*=' "$ORG" > .gitleaks.org-part.toml
             {

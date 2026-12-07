@@ -22,9 +22,9 @@
 # recognisable name next to it.
 #
 # Standalone use: `gitleaks dir . --config gitleaks-org.toml` (it switches the default set on).
-# To layer it under your own config, add to your .gitleaks.toml instead:
+# To layer it under your own config, point your .gitleaks.toml at it INSTEAD of
+# `useDefault = true` (gitleaks 8.30.1 refuses a config that sets both):
 #   [extend]
-#   useDefault = true
 #   path = "<path to this file>"
 
 [extend]

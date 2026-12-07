@@ -23,9 +23,10 @@ by long hex, and a key in an HTML input attribute. A caller's allowlists keep ap
 
 - Opt one caller out: `with: ruleset: default`.
 - Run the same scan locally: download `gitleaks-org.toml`, then
-  `gitleaks dir . --config gitleaks-org.toml` (no repository config), or put
-  `[extend] useDefault = true` and `path = "<path to gitleaks-org.toml>"` in your
-  `.gitleaks.toml`.
+  `gitleaks dir . --config gitleaks-org.toml` (no repository config). With a
+  `.gitleaks.toml`, point it at the file *instead of* `useDefault = true`:
+  `[extend]` / `path = "<path to gitleaks-org.toml>"` (gitleaks 8.30.1 refuses a
+  config that sets both, and this file already switches the default set on).
 - A finding on a test fixture goes into the caller's `.gitleaksignore` with its
   reason; a finding on a real value means rotate first, then remove.
 - Changing a rule here changes every caller at once (they pin `@main`): measure
