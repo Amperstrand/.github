@@ -11,3 +11,22 @@ blueprints — lives in [Amperstrand/amperstrand-ops](../amperstrand-ops)
 
 - `rust-embedded.yml` — shared embedded Rust CI (from amp-embedded-common)
 - `gitleaks.yml` — org-wide secret scanning (pinned binary, full history)
+- `gitleaks-org.toml` — org secret rules layered under every caller's config (see "Org rules")
+
+## Org rules
+
+`gitleaks.yml` scans every caller with three layers: the default gitleaks rules,
+then `gitleaks-org.toml` (this repository), then the caller's own `.gitleaks.toml`
+when it has one. The org rules close three gaps of the default set: a value on a
+Markdown `**NAME:** value` line, an UPPER_CASE name such as `COCO_SEED_HEX` followed
+by long hex, and a key in an HTML input attribute. A caller's allowlists keep applying.
+
+- Opt one caller out: `with: ruleset: default`.
+- Run the same scan locally: download `gitleaks-org.toml`, then
+  `gitleaks dir . --config gitleaks-org.toml` (no repository config), or put
+  `[extend] useDefault = true` and `path = "<path to gitleaks-org.toml>"` in your
+  `.gitleaks.toml`.
+- A finding on a test fixture goes into the caller's `.gitleaksignore` with its
+  reason; a finding on a real value means rotate first, then remove.
+- Changing a rule here changes every caller at once (they pin `@main`): measure
+  first and list the affected repositories in the pull request.
