@@ -42,6 +42,12 @@ When a default rule and an org rule match the same value, gitleaks 8.30.1 report
 org rule's id: a line that used to show `generic-api-key` may now show `named-hex-secret`. It is the
 same finding on the same line; nothing that was reported stops being reported.
 
+A fingerprint in a caller's `.gitleaksignore` carries that id too (`commit:file:rule:line`). So a line
+the caller exempted under a default rule's id comes back under the org rule's id — measured on a
+caller: a clean full-history scan, ten lines again, all of them already exempted. A caller with an
+ignore file lists those lines again, before or with the change that brings the org rules in. To find
+them, run the composed scan on the caller's default branch and compare by commit, file and line.
+
 - Opt one caller out: `with: ruleset: default`.
 - Run the same scan locally, by hand. Download `gitleaks-org.toml`, then
   `gitleaks dir . --config gitleaks-org.toml` (no repository config). With a
