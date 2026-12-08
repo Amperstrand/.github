@@ -38,6 +38,10 @@ This engine (RE2) has no lookbehind or lookahead, so the rule cannot say "not PU
 inside its pattern: it is an allowlist on the finding's own match, and a `PUBKEY`
 mentioned elsewhere on a line lets nothing through.
 
+When a default rule and an org rule match the same value, gitleaks 8.30.1 reports it once, under the
+org rule's id: a line that used to show `generic-api-key` may now show `named-hex-secret`. It is the
+same finding on the same line; nothing that was reported stops being reported.
+
 - Opt one caller out: `with: ruleset: default`.
 - Run the same scan locally, by hand. Download `gitleaks-org.toml`, then
   `gitleaks dir . --config gitleaks-org.toml` (no repository config). With a
