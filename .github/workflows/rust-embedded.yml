@@ -12,6 +12,15 @@
 #         clippy-target: "thumbv7em-none-eabihf"
 #         apt-packages: "libpcsclite-dev"
 #         test-flags: "--workspace --exclude esp32-crate"
+#
+#   The gates the BSP grew in its 2026-12-22 audit, opt-in (2026-12-23), so that
+#   their definitions live here once:
+#       msrv: "1.91"                  # the manifest's rust-version, on exactly that
+#       unused-deps: true             # cargo-machete
+#       cargo-deny: true              # advisories reported; bans/licenses/sources block
+#       changelog-check: true         # a CHANGELOG entry on every PR
+#   Run each locally first on what it will see (the BSP's lesson: a job added
+#   red is worse than no job): cargo machete (by exit code), cargo deny check.
 
 name: Rust Embedded CI
 
@@ -70,6 +79,55 @@ on:
         required: false
         type: string
         default: "."
+
+      # The MSRV to prove: the manifest's rust-version, on exactly that toolchain.
+      # Empty = no MSRV job.
+      msrv:
+        description: "MSRV to check on (empty = skip)"
+        required: false
+        type: string
+        default: ""
+
+      # cargo check flags for the MSRV job. Put --locked here if the lockfile is
+      # committed; -p/--workspace/--features as the crate needs.
+      msrv-flags:
+        description: "cargo check flags for the MSRV job"
+        required: false
+        type: string
+        default: "--workspace"
+
+      # Cross-compile target for the MSRV check (empty = host).
+      msrv-target:
+        description: "Cross-compile target for the MSRV check (empty = host)"
+        required: false
+        type: string
+        default: ""
+
+      # cargo-machete over every manifest in the tree. Link-time and
+      # feature-selected dependencies it cannot see belong in each manifest's
+      # [package.metadata.cargo-machete] ignored, each with its reason.
+      unused-deps:
+        description: "Run cargo-machete"
+        required: false
+        type: boolean
+        default: false
+
+      # cargo-deny: advisories are reported and never block a merge (a newly
+      # published advisory must not); bans, licenses and sources do block. The
+      # deny.toml is the caller's.
+      cargo-deny:
+        description: "Run cargo-deny"
+        required: false
+        type: boolean
+        default: false
+
+      # A CHANGELOG entry on every PR (dangoslen/changelog-enforcer; the
+      # skip-changelog label exempts one).
+      changelog-check:
+        description: "Require a CHANGELOG entry on PRs"
+        required: false
+        type: boolean
+        default: false
 
 
 env:
@@ -160,3 +218,63 @@ jobs:
       - name: Run workspace tests
         working-directory: ${{ inputs.workspace-path }}
         run: cargo test --target ${{ inputs.test-target }} ${{ inputs.test-flags }}
+
+  msrv:
+    name: MSRV (${{ inputs.msrv }})
+    if: inputs.msrv != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust ${{ inputs.msrv }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.msrv }}
+          targets: ${{ inputs.msrv-target }}
+
+      - name: Cache cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check on the MSRV
+        working-directory: ${{ inputs.workspace-path }}
+        run: cargo check ${{ inputs.msrv-flags }} ${{ inputs.msrv-target != '' && format('--target {0}', inputs.msrv-target) || '' }}
+
+  machete:
+    name: Unused dependencies
+    if: inputs.unused-deps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: cargo-machete
+        uses: bnjbvr/cargo-machete@v0.9.2
+
+  deny:
+    name: Deny (${{ matrix.checks }})
+    if: inputs.cargo-deny
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        checks:
+          - advisories
+          - bans licenses sources
+    # The split is the cargo-deny-action README's own recommendation.
+    continue-on-error: ${{ matrix.checks == 'advisories' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check ${{ matrix.checks }}
+
+  changelog:
+    name: Changelog check
+    if: inputs.changelog-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dangoslen/changelog-enforcer@v3
+        with:
+          skipLabels: skip-changelog
+          missingUpdateErrorMessage: 'Please add a changelog entry to the appropriate section of the CHANGELOG.md file.'
