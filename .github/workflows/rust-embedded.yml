@@ -16,6 +16,7 @@
 #   The gates the BSP grew in its 2026-12-22 audit, opt-in (2026-12-23), so that
 #   their definitions live here once:
 #       msrv: "1.91"                  # the manifest's rust-version, on exactly that
+#                                     # (checked with `cargo +<msrv>`, which outranks a toolchain file)
 #       unused-deps: true             # cargo-machete
 #       cargo-deny: true              # advisories reported; bans/licenses/sources block
 #       changelog-check: true         # a CHANGELOG entry on every PR
@@ -235,9 +236,16 @@ jobs:
       - name: Cache cargo dependencies
         uses: Swatinem/rust-cache@v2
 
+      # `+<msrv>` is load-bearing. The action above installs the toolchain and
+      # makes it rustup's DEFAULT — but a repository's rust-toolchain.toml
+      # outranks the default, and the fleet pins its toolchain in that file by
+      # standard. A plain `cargo` in such a repository checks with the PINNED
+      # toolchain, and this job proves nothing while reporting green.
+      # Proven 2026-12-24 on esp-boards (toolchain file: 1.99.0, MSRV 1.81.0):
+      # its own MSRV job of the plain shape ran on 1.99.0.
       - name: Check on the MSRV
         working-directory: ${{ inputs.workspace-path }}
-        run: cargo check ${{ inputs.msrv-flags }} ${{ inputs.msrv-target != '' && format('--target {0}', inputs.msrv-target) || '' }}
+        run: cargo +${{ inputs.msrv }} check ${{ inputs.msrv-flags }} ${{ inputs.msrv-target != '' && format('--target {0}', inputs.msrv-target) || '' }}
 
   machete:
     name: Unused dependencies
