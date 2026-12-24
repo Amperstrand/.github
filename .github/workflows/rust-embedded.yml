@@ -13,6 +13,14 @@
 #         apt-packages: "libpcsclite-dev"
 #         test-flags: "--workspace --exclude esp32-crate"
 #
+#   A repository whose CI is more than one clippy command (2026-12-24):
+#       locked: true                   # --locked on every cargo command: the
+#                                     # committed Cargo.lock is what is tested
+#       clippy-runs: |                 # more `cargo clippy` argument lines, one
+#         -p foo                       # per run, each with `-- -D warnings`
+#         -p foo --features async      # added. Any `--target T` in a line has
+#         -p foo --target thumbv7em-none-eabihf   # T installed first.
+#
 #   The gates the BSP grew in its 2026-12-22 audit, opt-in (2026-12-23), so that
 #   their definitions live here once:
 #       msrv: "1.91"                  # the manifest's rust-version, on exactly that
@@ -122,6 +130,24 @@ on:
         type: boolean
         default: false
 
+      # --locked on every cargo command the gate runs (clippy, tests, the MSRV
+      # check): the committed Cargo.lock is what is tested, and a lock that is
+      # out of date fails instead of being silently rewritten.
+      locked:
+        description: "Pass --locked to every cargo command"
+        required: false
+        type: boolean
+        default: false
+
+      # More clippy runs, one per line: the arguments to `cargo clippy` before
+      # its `--`. The gate adds `-- -D warnings`. The base run (above) still
+      # happens. A line beginning with # is a comment.
+      clippy-runs:
+        description: "Extra cargo-clippy argument lines, one run per line"
+        required: false
+        type: string
+        default: ""
+
       # A CHANGELOG entry on every PR (dangoslen/changelog-enforcer; the
       # skip-changelog label exempts one).
       changelog-check:
@@ -133,6 +159,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # `--locked` or nothing, once, for every command that takes it.
+  LOCKED: ${{ (inputs.locked && '--locked') || '' }}
 
 jobs:
   lint:
@@ -172,7 +200,7 @@ jobs:
         working-directory: ${{ inputs.workspace-path }}
         env:
           RUSTFLAGS: "-D warnings"
-        run: cargo clippy --all-targets ${{ inputs.clippy-flags }} -- -D warnings
+        run: cargo clippy ${{ env.LOCKED }} --all-targets ${{ inputs.clippy-flags }} -- -D warnings
 
       - name: Run clippy (cross-compile)
         if: inputs.clippy-target != ''
@@ -191,7 +219,38 @@ jobs:
             *-none-eabi|*-none-eabihf) TARGETS="--lib --bins" ;;
             *) TARGETS="--all-targets" ;;
           esac
-          cargo clippy $TARGETS ${{ inputs.clippy-flags }} --target ${{ inputs.clippy-target }} -- -D warnings
+          cargo clippy ${{ env.LOCKED }} $TARGETS ${{ inputs.clippy-flags }} --target ${{ inputs.clippy-target }} -- -D warnings
+
+      - name: Install the targets the extra clippy runs name
+        if: inputs.clippy-runs != ''
+        env:
+          RUNS: ${{ inputs.clippy-runs }}
+        run: |
+          targets="$(printf '%s\n' "$RUNS" | grep -oE -- '--target[ =][A-Za-z0-9_-]+' | sed -E 's/--target[ =]//' | sort -u || true)"
+          if [ -n "$targets" ]; then rustup target add $targets; fi
+
+      # One run per non-empty line. Arguments go through an environment
+      # variable, never into the script text.
+      - name: Run clippy (the extra runs)
+        if: inputs.clippy-runs != ''
+        working-directory: ${{ inputs.workspace-path }}
+        env:
+          RUNS: ${{ inputs.clippy-runs }}
+          RUSTFLAGS: "-D warnings"
+        run: |
+          n=0
+          while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%%#*}"
+            line="$(printf '%s' "$line" | xargs)"
+            [ -z "$line" ] && continue
+            case "$line" in *" -- "*) echo "::error::a clippy-runs line carries its own '--'; the gate adds it"; exit 1;; esac
+            n=$((n + 1))
+            echo "::group::cargo clippy ${{ env.LOCKED }} $line -- -D warnings"
+            # shellcheck disable=SC2086
+            cargo clippy ${{ env.LOCKED }} $line -- -D warnings
+            echo "::endgroup::"
+          done <<< "$RUNS"
+          if [ "$n" -eq 0 ]; then echo "::error::clippy-runs is set and names no run"; exit 1; fi
 
   host-test:
     name: Host Tests
@@ -218,7 +277,7 @@ jobs:
 
       - name: Run workspace tests
         working-directory: ${{ inputs.workspace-path }}
-        run: cargo test --target ${{ inputs.test-target }} ${{ inputs.test-flags }}
+        run: cargo test ${{ env.LOCKED }} --target ${{ inputs.test-target }} ${{ inputs.test-flags }}
 
   msrv:
     name: MSRV (${{ inputs.msrv }})
@@ -245,7 +304,7 @@ jobs:
       # its own MSRV job of the plain shape ran on 1.99.0.
       - name: Check on the MSRV
         working-directory: ${{ inputs.workspace-path }}
-        run: cargo +${{ inputs.msrv }} check ${{ inputs.msrv-flags }} ${{ inputs.msrv-target != '' && format('--target {0}', inputs.msrv-target) || '' }}
+        run: cargo +${{ inputs.msrv }} ${{ env.LOCKED }} check ${{ inputs.msrv-flags }} ${{ inputs.msrv-target != '' && format('--target {0}', inputs.msrv-target) || '' }}
 
   machete:
     name: Unused dependencies
@@ -270,6 +329,18 @@ jobs:
     continue-on-error: ${{ matrix.checks == 'advisories' }}
     steps:
       - uses: actions/checkout@v4
+
+      # cargo deny's default config allows NO licence at all: without a
+      # deny.toml, `check licenses` rejects every crate, starting with the
+      # repository's own `MIT OR Apache-2.0` — a red that reads like a problem
+      # with the licences rather than a missing file. Say which.
+      - name: There is a deny.toml
+        working-directory: ${{ inputs.workspace-path }}
+        run: |
+          if [ ! -f deny.toml ]; then
+            echo "::error::cargo-deny is on and this repository has no deny.toml. cargo deny's default config allows no licence at all, so 'check licenses' rejects every crate, starting with this one's own. Add a deny.toml that allows what the repository is published under."
+            exit 1
+          fi
 
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
