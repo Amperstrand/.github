@@ -4,10 +4,11 @@ name: gitleaks
 # Full git-history scan with the pinned gitleaks binary — no third-party
 # action dependency, no license question, deterministic version.
 #
-# Callers add:
+# Callers add — pinned to a full commit SHA of this repository, never @main
+# (README, "Pinning callers"):
 #   jobs:
 #     gitleaks:
-#       uses: Amperstrand/.github/.github/workflows/gitleaks.yml@main
+#       uses: Amperstrand/.github/.github/workflows/gitleaks.yml@<full-sha>
 #
 # Caller repos may drop a .gitleaks.toml at their root; it is picked up
 # automatically for allowlists (test fixtures, remediated historical paths).
@@ -32,7 +33,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout (full history)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -59,28 +60,56 @@ jobs:
       # binary validation, pinned-Docker fallback, and an explicit
       # install-vs-leak error message.
 
-      - name: Install gitleaks v8.30.1 (pinned; Docker fallback)
+      # Supply chain (Amperstrand/.github#4). Before anything is extracted or
+      # run, the tarball must pass TWO checks: (1) the SHA-256 pinned in this
+      # step's env — reviewed here, so a replaced asset on the mutable
+      # v8.30.1 release is refused until someone bumps the pin; (2) the
+      # release's own gitleaks_<ver>_checksums.txt. The checksums file comes
+      # over TLS from the same GitHub release as the tarball, so (2) proves an
+      # intact download and a consistent release, not an honest publisher —
+      # gitleaks publishes no signature for its assets (checked 2026-12-30);
+      # if one appears, verifying it here would be stronger than (2).
+      # On 2026-12-30 both values equalled the digest GitHub's release API
+      # reports for the asset (assets[].digest).
+      #
+      # The Docker fallback is pulled AND run by digest: the OCI index of
+      # zricethezav/gitleaks:v8.30.1 (linux/amd64 + linux/arm64) on
+      # 2026-12-30, resolved from the registry without Docker. The tag is
+      # kept here as a comment only — a tag can be re-pushed, a digest cannot.
+      # Re-resolve both pins with the README's "Pinning" procedure.
+      - name: Install gitleaks v8.30.1 (pinned; checksum verified; Docker fallback)
+        env:
+          VERSION: "8.30.1"
+          TGZ_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          IMAGE: "zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
         run: |
           set -uo pipefail
-          VERSION="8.30.1"
           BINDIR="${RUNNER_TEMP:-/tmp}"
-          TGZ="${BINDIR}/gitleaks.tgz"
-          URL="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
-          if curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors "$URL" -o "$TGZ" \
+          TGZ="${BINDIR}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          SUMS="${BINDIR}/gitleaks_${VERSION}_checksums.txt"
+          BASE="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}"
+          fetch() { curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors "$1" -o "$2"; }
+          # Order is load-bearing: download, then verify the checksum, then extract — never extract first.
+          if fetch "$BASE/gitleaks_${VERSION}_checksums.txt" "$SUMS" \
+             && fetch "$BASE/gitleaks_${VERSION}_linux_x64.tar.gz" "$TGZ" \
+             && echo "pinned sha256 (this workflow):" \
+             && (cd "$BINDIR" && echo "$TGZ_SHA256  gitleaks_${VERSION}_linux_x64.tar.gz" | sha256sum -c --strict -) \
+             && echo "release checksums file (same origin, TLS):" \
+             && (cd "$BINDIR" && grep " gitleaks_${VERSION}_linux_x64\.tar\.gz$" "$SUMS" | sha256sum -c --strict -) \
              && tar -xzf "$TGZ" -C "$BINDIR" gitleaks \
              && "$BINDIR/gitleaks" version >/dev/null 2>&1; then
             echo "gitleaks binary OK: $BINDIR/gitleaks ($("$BINDIR/gitleaks" version))"
             echo "GITLEAKS_CMD=$BINDIR/gitleaks" >> "$GITHUB_ENV"
           elif command -v docker >/dev/null 2>&1 \
-             && docker pull -q "zricethezav/gitleaks:v${VERSION}" >/dev/null 2>&1; then
-            echo "binary install to ${BINDIR} failed — using pinned Docker image zricethezav/gitleaks:v${VERSION}"
+              && docker pull -q "$IMAGE" >/dev/null 2>&1; then
+            echo "binary install to ${BINDIR} failed or its checksum did not match — using the digest-pinned Docker image $IMAGE"
             {
               echo "GITLEAKS_CMD<<GITLEAKS_EOF"
-              echo "docker run --rm -v ${PWD}:/src -w /src zricethezav/gitleaks:v${VERSION}"
+              echo "docker run --rm -v ${PWD}:/src -w /src $IMAGE"
               echo "GITLEAKS_EOF"
             } >> "$GITHUB_ENV"
           else
-            echo "::error::gitleaks INSTALL failed — this is NOT a leak finding. Binary download/extract to ${BINDIR} failed (curl exit 23 = write failure: check runner disk space) and the Docker fallback is unavailable. On self-hosted runners: free disk, verify \${RUNNER_TEMP} writability, or install Docker."
+            echo "::error::gitleaks INSTALL failed — this is NOT a leak finding. The binary download/checksum verification to ${BINDIR} failed (curl exit 23 = write failure: check runner disk space; a FAILED sha256sum line above = the asset does not match its pins — do not bypass it, re-resolve the release per the README) and the Docker fallback is unavailable. On self-hosted runners: free disk, verify \${RUNNER_TEMP} writability, or install Docker."
             exit 1
           fi
 
