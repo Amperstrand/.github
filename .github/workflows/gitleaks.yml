@@ -4,10 +4,11 @@ name: gitleaks
 # Full git-history scan with the pinned gitleaks binary — no third-party
 # action dependency, no license question, deterministic version.
 #
-# Callers add:
+# Callers add — pinned to a full commit SHA of this repository, never @main
+# (README, "Pinning callers"):
 #   jobs:
 #     gitleaks:
-#       uses: Amperstrand/.github/.github/workflows/gitleaks.yml@main
+#       uses: Amperstrand/.github/.github/workflows/gitleaks.yml@<full-sha>
 #
 # Caller repos may drop a .gitleaks.toml at their root; it is picked up
 # automatically for allowlists (test fixtures, remediated historical paths).

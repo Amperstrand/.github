@@ -7,10 +7,11 @@
 # It never blocks the PR; humans/agents decide who withdraws.
 #
 # Callers must grant pull-requests:read (commenting happens with the same
-# token; write is requested only when a collision is found):
+# token; write is requested only when a collision is found). Pin to a full
+# commit SHA of this repository, never @main (README, "Pinning callers"):
 #   jobs:
 #     conflict-sentinel:
-#       uses: Amperstrand/.github/.github/workflows/pr-conflict-sentinel.yml@main
+#       uses: Amperstrand/.github/.github/workflows/pr-conflict-sentinel.yml@<full-sha>
 #   permissions:
 #     pull-requests: write
 #     contents: read

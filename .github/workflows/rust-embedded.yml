@@ -3,10 +3,11 @@
 # This workflow provides common linting and host-test jobs that can be
 # consumed by ecosystem repos (bolty-rs, ccid-firmware-rs, gm65-scanner, etc.).
 #
-# Usage example:
+# Usage example (pinned to a full commit SHA of this repository, never @main —
+# README, "Pinning callers"; this file moved here from amp-embedded-common):
 #   jobs:
 #     ci:
-#       uses: Amperstrand/amp-embedded-common/.github/workflows/rust-embedded.yml@main
+#       uses: Amperstrand/.github/.github/workflows/rust-embedded.yml@<full-sha>
 #       with:
 #         toolchain: "1.92"
 #         clippy-target: "thumbv7em-none-eabihf"
